@@ -7,12 +7,57 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:698100136522:android:8132bbcb980c897e0b44b3",
+        "android_client_info": {
+          "package_name": "com.aistudio.healthyhome.rncqpk"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "698100136522-v308fmb6svje6pjvvf8dl1nrdnoj13gh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.healthyhome.rncqpk",
+            "certificate_hash": "be31a08d99beead53cf92ba1ca08b83af66419fb"
+          }
+        },
+        {
+          "client_id": "698100136522-jd999eshtn6eorgtu8lsta2540rhlsu6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBz2Rd_TYVcGkY5MxM4c3cTBwnqASjp8G8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "698100136522-jd999eshtn6eorgtu8lsta2540rhlsu6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:698100136522:android:368898ccf915c59f0b44b3",
         "android_client_info": {
           "package_name": "com.aistudio.healthyhome.rncxkv"
         }
       },
       "oauth_client": [
+        {
+          "client_id": "698100136522-a799jg5do3rclrp43ug4o6o8oskmtsvc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.healthyhome.rncxkv",
+            "certificate_hash": "53bdc78ef505f5d7eb77c158d6803812db951612"
+          }
+        },
         {
           "client_id": "698100136522-f4559e0qduupcmohdforkcvjagln7gas.apps.googleusercontent.com",
           "client_type": 1,
