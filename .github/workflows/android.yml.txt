@@ -1,0 +1,99 @@
+name: Android CI, APK Build & GitHub Release
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK Licenses
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Restore google-services.json if provided via secret
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            mkdir -p app
+            echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json
+          fi
+
+      - name: Prepare debug keystore for debug APK signing
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run Unit & Robolectric Tests
+        run: gradle :app:testDebugUnitTest
+
+      - name: Build Debug APK
+        run: gradle :app:assembleDebug
+
+      - name: Prepare APK for upload
+        run: |
+          mkdir -p build-artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk build-artifacts/HealthyHomeHealthcare-debug.apk
+          test -s build-artifacts/HealthyHomeHealthcare-debug.apk
+
+      - name: Upload Debug APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HealthyHomeHealthcare-debug-apk
+          path: build-artifacts/HealthyHomeHealthcare-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # Publish a GitHub Pre-release only when the user presses "Run workflow".
+      # A unique tag is generated for each manual run so later runs do not collide.
+      - name: Publish APK to GitHub Releases
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-beta.${{ github.run_number }}
+          name: Healthy Home Healthcare v1.0.0-beta.${{ github.run_number }}
+          body: |
+            ## Healthy Home Healthcare – Android Beta
+
+            This is an automatically generated Android debug APK for testing.
+
+            **Installation:** Download `HealthyHomeHealthcare-debug.apk` below and install it on your Android phone.
+
+            **Build:** GitHub Actions run #${{ github.run_number }}
+            **Commit:** ${{ github.sha }}
+
+            Note: This is a debug/testing build, not a Play Store production-signed release.
+          prerelease: true
+          draft: false
+          files: build-artifacts/HealthyHomeHealthcare-debug.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
