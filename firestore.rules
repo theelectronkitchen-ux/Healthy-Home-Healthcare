@@ -1,0 +1,620 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             'email' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             (request.auth.token.email == 'siddhubidh1@gmail.com' ||
+              request.auth.token.email == 'healthyhomehealthcare24@gmail.com');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.phone is string && data.phone.size() <= 20 &&
+             data.role in ['PATIENT', 'NURSE', 'ADMIN'] &&
+             data.accountStatus in ['ACTIVE', 'PENDING_VERIFICATION', 'SUSPENDED', 'REJECTED'] &&
+             data.preferredLanguage in ['en', 'hi'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPatientProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.age is int && data.age >= 0 && data.age <= 130 &&
+             data.gender is string && data.gender.size() >= 1 && data.gender.size() <= 30 &&
+             data.mobileNumber is string && data.mobileNumber.size() >= 7 && data.mobileNumber.size() <= 20 &&
+             isOptString(data, 'alternateMobile', 20) &&
+             data.email is string && data.email.size() <= 160 &&
+             data.fullAddress is string && data.fullAddress.size() >= 3 && data.fullAddress.size() <= 300 &&
+             data.state is string && data.state.size() >= 1 && data.state.size() <= 80 &&
+             data.district is string && data.district.size() >= 1 && data.district.size() <= 80 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+             data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 12 &&
+             data.emergencyContact is string && data.emergencyContact.size() >= 5 && data.emergencyContact.size() <= 100 &&
+             data.preferredLanguage in ['en', 'hi'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFamilyMember(data) {
+      return data.patientId is string && data.patientId.size() >= 1 && data.patientId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.relation is string && data.relation.size() >= 1 && data.relation.size() <= 60 &&
+             data.age is int && data.age >= 0 && data.age <= 130 &&
+             data.gender is string && data.gender.size() >= 1 && data.gender.size() <= 30 &&
+             data.medicalCondition is string && data.medicalCondition.size() <= 400 &&
+             isOptString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCaregiverProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.fatherName is string && data.fatherName.size() >= 1 && data.fatherName.size() <= 120 &&
+             data.dateOfBirth is string && data.dateOfBirth.size() >= 4 && data.dateOfBirth.size() <= 30 &&
+             data.gender is string && data.gender.size() >= 1 && data.gender.size() <= 30 &&
+             data.mobileNumber is string && data.mobileNumber.size() >= 7 && data.mobileNumber.size() <= 20 &&
+             isOptString(data, 'alternateNumber', 20) &&
+             data.email is string && data.email.size() <= 160 &&
+             data.address is string && data.address.size() >= 3 && data.address.size() <= 300 &&
+             data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+             data.district is string && data.district.size() >= 1 && data.district.size() <= 80 &&
+             data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 12 &&
+             data.qualification is string && data.qualification.size() >= 1 && data.qualification.size() <= 100 &&
+             data.specialization is string && data.specialization.size() >= 1 && data.specialization.size() <= 100 &&
+             isOptString(data, 'registrationNumber', 80) &&
+             data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 60 &&
+             data.languagesKnown is string && data.languagesKnown.size() >= 1 && data.languagesKnown.size() <= 160 &&
+             data.preferredWorkingArea is string && data.preferredWorkingArea.size() >= 1 && data.preferredWorkingArea.size() <= 160 &&
+             data.preferredShift is string && data.preferredShift.size() >= 1 && data.preferredShift.size() <= 60 &&
+             data.expectedSalary is string && data.expectedSalary.size() <= 60 &&
+             data.availability is string && data.availability.size() >= 1 && data.availability.size() <= 60 &&
+             isOptString(data, 'profilePhotoUrl', 200000) &&
+             isOptString(data, 'govIdUrl', 200000) &&
+             isOptString(data, 'qualificationCertUrl', 200000) &&
+             isOptString(data, 'experienceCertUrl', 200000) &&
+             isOptString(data, 'nursingRegCertUrl', 200000) &&
+             data.verificationStatus in ['PENDING_VERIFICATION', 'VERIFIED', 'REJECTED'] &&
+             isOptString(data, 'rejectionRemarks', 400) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidService(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             isOptString(data, 'nameHi', 160) &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 600 &&
+             isOptString(data, 'descriptionHi', 800) &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 80 &&
+             data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 500000 &&
+             data.quotationRequired is bool &&
+             data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 80 &&
+             data.available is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCompanySettings(data) {
+      return data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+             data.tagline is string && data.tagline.size() >= 2 && data.tagline.size() <= 160 &&
+             data.contactNumber is string && data.contactNumber.size() >= 5 && data.contactNumber.size() <= 30 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.officeAddress is string && data.officeAddress.size() >= 5 && data.officeAddress.size() <= 300 &&
+             data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBooking(data) {
+      return data.bookingCode is string && data.bookingCode.size() >= 4 && data.bookingCode.size() <= 40 &&
+             data.patientId is string && data.patientId.size() >= 1 && data.patientId.size() <= 128 &&
+             data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120 &&
+             data.patientPhone is string && data.patientPhone.size() >= 5 && data.patientPhone.size() <= 30 &&
+             isOptString(data, 'forFamilyMemberId', 128) &&
+             data.forPersonName is string && data.forPersonName.size() >= 1 && data.forPersonName.size() <= 120 &&
+             data.serviceId is string && data.serviceId.size() >= 1 && data.serviceId.size() <= 128 &&
+             data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 120 &&
+             data.medicalCondition is string && data.medicalCondition.size() >= 1 && data.medicalCondition.size() <= 600 &&
+             data.serviceAddress is string && data.serviceAddress.size() >= 5 && data.serviceAddress.size() <= 350 &&
+             data.preferredStartDate is string && data.preferredStartDate.size() >= 4 && data.preferredStartDate.size() <= 40 &&
+             data.preferredShift is string && data.preferredShift.size() >= 1 && data.preferredShift.size() <= 60 &&
+             data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 80 &&
+             isOptString(data, 'additionalInstructions', 500) &&
+             data.emergencyContact is string && data.emergencyContact.size() >= 5 && data.emergencyContact.size() <= 100 &&
+             data.status in ['PENDING_APPROVAL', 'APPROVED', 'NURSE_ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED', 'CANCELLED'] &&
+             data.payableAmountInr is number && data.payableAmountInr >= 0 && data.payableAmountInr <= 500000 &&
+             data.paymentStatus in ['UNPAID', 'PENDING_VERIFICATION', 'PAID', 'REJECTED'] &&
+             data.assignedNurseId is string && data.assignedNurseId.size() <= 128 &&
+             data.assignedNurseName is string && data.assignedNurseName.size() <= 120 &&
+             data.assignedNursePhone is string && data.assignedNursePhone.size() <= 30 &&
+             isOptString(data, 'adminRemarks', 400) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayment(data) {
+      return data.bookingId is string && data.bookingId.size() >= 1 && data.bookingId.size() <= 128 &&
+             data.bookingCode is string && data.bookingCode.size() >= 4 && data.bookingCode.size() <= 40 &&
+             data.patientId is string && data.patientId.size() >= 1 && data.patientId.size() <= 128 &&
+             data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120 &&
+             data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 120 &&
+             data.amountInr is number && data.amountInr > 0 && data.amountInr <= 500000 &&
+             data.companyUpiId is string && data.companyUpiId.size() >= 3 && data.companyUpiId.size() <= 100 &&
+             data.utrNumber is string && data.utrNumber.size() >= 4 && data.utrNumber.size() <= 64 &&
+             data.paymentDate is string && data.paymentDate.size() >= 4 && data.paymentDate.size() <= 40 &&
+             isOptString(data, 'screenshotUrl', 200000) &&
+             data.status in ['PENDING_VERIFICATION', 'PAID', 'REJECTED'] &&
+             isOptString(data, 'rejectionReason', 400) &&
+             isOptString(data, 'adminRemarks', 400) &&
+             isOptString(data, 'verifiedByAdminId', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.type is string && data.type.size() >= 1 && data.type.size() <= 60 &&
+             isOptString(data, 'referenceId', 128) &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidConversation(data) {
+      return data.participantIds is list && data.participantIds.size() >= 2 && data.participantIds.size() <= 3 &&
+             data.participantIds[0] is string && data.participantIds[1] is string &&
+             data.initiatorId is string && data.initiatorId.size() >= 1 && data.initiatorId.size() <= 128 &&
+             data.initiatorName is string && data.initiatorName.size() >= 1 && data.initiatorName.size() <= 120 &&
+             data.initiatorRole in ['PATIENT', 'NURSE', 'ADMIN'] &&
+             data.otherPartyId is string && data.otherPartyId.size() >= 1 && data.otherPartyId.size() <= 128 &&
+             data.otherPartyName is string && data.otherPartyName.size() >= 1 && data.otherPartyName.size() <= 120 &&
+             data.otherPartyRole in ['ADMIN', 'NURSE', 'PATIENT'] &&
+             isOptString(data, 'bookingId', 128) &&
+             data.lastMessage is string && data.lastMessage.size() <= 500 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.conversationId is string && data.conversationId.size() >= 1 && data.conversationId.size() <= 128 &&
+             data.participantIds is list && data.participantIds.size() >= 2 && data.participantIds.size() <= 3 &&
+             data.participantIds[0] is string && data.participantIds[1] is string &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+             data.senderRole in ['PATIENT', 'NURSE', 'ADMIN'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- 1. USERS COLLECTION ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'email', 'phone', 'role', 'accountStatus', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'role', 'accountStatus', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming()) &&
+                       (
+                         (incoming().role == 'PATIENT' && incoming().accountStatus == 'ACTIVE') ||
+                         (incoming().role == 'NURSE' && incoming().accountStatus == 'PENDING_VERIFICATION') ||
+                         (incoming().role == 'ADMIN' && incoming().accountStatus == 'ACTIVE' && isAdmin())
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'accountStatus', 'preferredLanguage', 'updatedAt'])) ||
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'preferredLanguage', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    // --- 2. PATIENT PROFILES COLLECTION ---
+    match /patient_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'age', 'gender', 'mobileNumber', 'email', 'fullAddress', 'state', 'district', 'city', 'pinCode', 'emergencyContact', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'age', 'gender', 'mobileNumber', 'alternateMobile', 'email', 'fullAddress', 'state', 'district', 'city', 'pinCode', 'emergencyContact', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+                       isValidPatientProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidPatientProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isOwner(userId) || isAdmin()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'age', 'gender', 'mobileNumber', 'alternateMobile', 'email', 'fullAddress', 'state', 'district', 'city', 'pinCode', 'emergencyContact', 'preferredLanguage', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- 3. FAMILY MEMBERS COLLECTION ---
+    match /family_members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (existing().patientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.patientId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(memberId) &&
+                       incoming().patientId == request.auth.uid &&
+                       incoming().keys().hasAll(['patientId', 'fullName', 'relation', 'age', 'gender', 'medicalCondition', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['patientId', 'fullName', 'relation', 'age', 'gender', 'medicalCondition', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidFamilyMember(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(memberId) &&
+                       isValidFamilyMember(incoming()) &&
+                       incoming().patientId == existing().patientId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().patientId == request.auth.uid || isAdmin()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'relation', 'age', 'gender', 'medicalCondition', 'notes', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(memberId) && (existing().patientId == request.auth.uid || isAdmin());
+    }
+
+    // --- 4. CAREGIVER PROFILES COLLECTION ---
+    match /caregiver_profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().verificationStatus == 'PENDING_VERIFICATION' &&
+                       incoming().active == false &&
+                       (!('rejectionRemarks' in incoming()) || incoming().rejectionRemarks == '') &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'fatherName', 'dateOfBirth', 'gender', 'mobileNumber', 'email', 'address', 'city', 'district', 'pinCode', 'qualification', 'specialization', 'experienceYears', 'languagesKnown', 'preferredWorkingArea', 'preferredShift', 'expectedSalary', 'availability', 'verificationStatus', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'fatherName', 'dateOfBirth', 'gender', 'mobileNumber', 'alternateNumber', 'email', 'address', 'city', 'district', 'pinCode', 'qualification', 'specialization', 'registrationNumber', 'experienceYears', 'languagesKnown', 'preferredWorkingArea', 'preferredShift', 'expectedSalary', 'availability', 'profilePhotoUrl', 'govIdUrl', 'qualificationCertUrl', 'experienceCertUrl', 'nursingRegCertUrl', 'verificationStatus', 'rejectionRemarks', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidCaregiverProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidCaregiverProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Admin verifies, rejects, or activates/deactivates caregiver
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'rejectionRemarks', 'active', 'updatedAt'])) ||
+                         // Action 2: Caregiver edits profile/documents without self-verifying or self-activating
+                         (isOwner(userId) &&
+                          incoming().active == existing().active &&
+                          (incoming().verificationStatus == existing().verificationStatus ||
+                           (existing().verificationStatus == 'REJECTED' && incoming().verificationStatus == 'PENDING_VERIFICATION')) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'fatherName', 'dateOfBirth', 'gender', 'mobileNumber', 'alternateNumber', 'address', 'city', 'district', 'pinCode', 'qualification', 'specialization', 'registrationNumber', 'experienceYears', 'languagesKnown', 'preferredWorkingArea', 'preferredShift', 'expectedSalary', 'availability', 'profilePhotoUrl', 'govIdUrl', 'qualificationCertUrl', 'experienceCertUrl', 'nursingRegCertUrl', 'verificationStatus', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    // --- 5. ADMINS COLLECTION ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isAdmin() &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll(['userId', 'email', 'fullName', 'active', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'fullName', 'active', 'createdAt']) &&
+                       isValidAdminRecord(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isAdmin() &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'active']);
+
+      allow delete: if false;
+    }
+
+    // --- 6. SERVICES CATALOG (Non-PII) ---
+    match /services/{serviceId} {
+      allow get: if isSignedIn() && isValidId(serviceId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(serviceId) &&
+                       isAdmin() &&
+                       incoming().keys().hasAll(['name', 'description', 'category', 'priceInr', 'quotationRequired', 'durationLabel', 'available', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'nameHi', 'description', 'descriptionHi', 'category', 'priceInr', 'quotationRequired', 'durationLabel', 'available', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidService(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(serviceId) &&
+                       isAdmin() &&
+                       isValidService(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameHi', 'description', 'descriptionHi', 'category', 'priceInr', 'quotationRequired', 'durationLabel', 'available', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(serviceId) && isAdmin();
+    }
+
+    // --- 7. COMPANY SETTINGS (Non-PII) ---
+    match /company_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(settingId) &&
+                       isAdmin() &&
+                       incoming().keys().hasAll(['companyName', 'tagline', 'contactNumber', 'email', 'officeAddress', 'upiId', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['companyName', 'tagline', 'contactNumber', 'email', 'officeAddress', 'upiId', 'updatedAt']) &&
+                       isValidCompanySettings(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(settingId) &&
+                       isAdmin() &&
+                       isValidCompanySettings(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'tagline', 'contactNumber', 'email', 'officeAddress', 'upiId', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- 8. BOOKINGS COLLECTION ---
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() &&
+                    isValidId(bookingId) &&
+                    (existing().patientId == request.auth.uid ||
+                     (existing().assignedNurseId == request.auth.uid && existing().status in ['NURSE_ASSIGNED', 'IN_PROGRESS', 'COMPLETED']) ||
+                     isAdmin());
+
+      allow list: if isSignedIn() &&
+                     (resource.data.patientId == request.auth.uid ||
+                      (resource.data.assignedNurseId == request.auth.uid && resource.data.status in ['NURSE_ASSIGNED', 'IN_PROGRESS', 'COMPLETED']) ||
+                      isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       incoming().patientId == request.auth.uid &&
+                       incoming().status == 'PENDING_APPROVAL' &&
+                       incoming().paymentStatus == 'UNPAID' &&
+                       incoming().assignedNurseId == '' &&
+                       incoming().assignedNurseName == '' &&
+                       incoming().assignedNursePhone == '' &&
+                       incoming().keys().hasAll(['bookingCode', 'patientId', 'patientName', 'patientPhone', 'forPersonName', 'serviceId', 'serviceName', 'medicalCondition', 'serviceAddress', 'preferredStartDate', 'preferredShift', 'durationLabel', 'emergencyContact', 'status', 'payableAmountInr', 'paymentStatus', 'assignedNurseId', 'assignedNurseName', 'assignedNursePhone', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['bookingCode', 'patientId', 'patientName', 'patientPhone', 'forFamilyMemberId', 'forPersonName', 'serviceId', 'serviceName', 'medicalCondition', 'serviceAddress', 'preferredStartDate', 'preferredShift', 'durationLabel', 'additionalInstructions', 'emergencyContact', 'status', 'payableAmountInr', 'paymentStatus', 'assignedNurseId', 'assignedNurseName', 'assignedNursePhone', 'adminRemarks', 'createdAt', 'updatedAt']) &&
+                       isValidBooking(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       isValidBooking(incoming()) &&
+                       incoming().patientId == existing().patientId &&
+                       incoming().bookingCode == existing().bookingCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Admin manages booking approval, nurse assignment, status, amount, payment status
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payableAmountInr', 'paymentStatus', 'assignedNurseId', 'assignedNurseName', 'assignedNursePhone', 'adminRemarks', 'updatedAt'])) ||
+                         // Action 2: Patient cancels a non-terminal pending/approved booking
+                         (existing().patientId == request.auth.uid &&
+                          existing().status in ['PENDING_APPROVAL', 'APPROVED'] &&
+                          incoming().status == 'CANCELLED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Action 3: Patient marks payment proof submitted (NEVER allowed to set PAID)
+                         (existing().patientId == request.auth.uid &&
+                          existing().status in ['APPROVED', 'NURSE_ASSIGNED', 'IN_PROGRESS'] &&
+                          existing().paymentStatus in ['UNPAID', 'REJECTED'] &&
+                          incoming().paymentStatus == 'PENDING_VERIFICATION' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    // --- 9. PAYMENTS COLLECTION ---
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().patientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.patientId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       incoming().patientId == request.auth.uid &&
+                       incoming().status == 'PENDING_VERIFICATION' &&
+                       (!('verifiedByAdminId' in incoming()) || incoming().verifiedByAdminId == '') &&
+                       (!('rejectionReason' in incoming()) || incoming().rejectionReason == '') &&
+                       (!('adminRemarks' in incoming()) || incoming().adminRemarks == '') &&
+                       incoming().keys().hasAll(['bookingId', 'bookingCode', 'patientId', 'patientName', 'serviceName', 'amountInr', 'companyUpiId', 'utrNumber', 'paymentDate', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['bookingId', 'bookingCode', 'patientId', 'patientName', 'serviceName', 'amountInr', 'companyUpiId', 'utrNumber', 'paymentDate', 'screenshotUrl', 'status', 'rejectionReason', 'adminRemarks', 'verifiedByAdminId', 'createdAt', 'updatedAt']) &&
+                       isValidPayment(incoming()) &&
+                       exists(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+                       get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.patientId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(paymentId) &&
+                       isValidPayment(incoming()) &&
+                       incoming().bookingId == existing().bookingId &&
+                       incoming().bookingCode == existing().bookingCode &&
+                       incoming().patientId == existing().patientId &&
+                       incoming().amountInr == existing().amountInr &&
+                       incoming().companyUpiId == existing().companyUpiId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Admin verifies (PAID) or rejects (REJECTED) payment
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'adminRemarks', 'verifiedByAdminId', 'updatedAt'])) ||
+                         // Action 2: Patient resubmits ONLY if previous submission was REJECTED (never PAID)
+                         (existing().patientId == request.auth.uid &&
+                          existing().status == 'REJECTED' &&
+                          incoming().status == 'PENDING_VERIFICATION' &&
+                          (!('rejectionReason' in incoming()) || incoming().rejectionReason == '') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['utrNumber', 'paymentDate', 'screenshotUrl', 'status', 'rejectionReason', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    // --- 10. NOTIFICATIONS COLLECTION ---
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() &&
+                    isValidId(notificationId) &&
+                    (existing().recipientId == request.auth.uid || (isAdmin() && existing().recipientId == 'ADMIN'));
+
+      allow list: if isSignedIn() &&
+                     (resource.data.recipientId == request.auth.uid || (isAdmin() && resource.data.recipientId == 'ADMIN'));
+
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       incoming().read == false &&
+                       incoming().keys().hasAll(['recipientId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+                       incoming().keys().hasOnly(['recipientId', 'title', 'message', 'type', 'referenceId', 'read', 'createdAt']) &&
+                       isValidNotification(incoming()) &&
+                       (incoming().recipientId == 'ADMIN' || incoming().recipientId == request.auth.uid || isAdmin());
+
+      allow update: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       isValidNotification(incoming()) &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().recipientId == request.auth.uid || (isAdmin() && existing().recipientId == 'ADMIN')) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isSignedIn() && isValidId(notificationId) && isAdmin();
+    }
+
+    // --- 11. CONVERSATIONS COLLECTION ---
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() &&
+                    isValidId(conversationId) &&
+                    (request.auth.uid in existing().participantIds || (isAdmin() && 'ADMIN' in existing().participantIds));
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.participantIds || (isAdmin() && 'ADMIN' in resource.data.participantIds));
+
+      allow create: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       incoming().initiatorId == request.auth.uid &&
+                       (request.auth.uid in incoming().participantIds || (isAdmin() && 'ADMIN' in incoming().participantIds)) &&
+                       incoming().keys().hasAll(['participantIds', 'initiatorId', 'initiatorName', 'initiatorRole', 'otherPartyId', 'otherPartyName', 'otherPartyRole', 'lastMessage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['participantIds', 'initiatorId', 'initiatorName', 'initiatorRole', 'otherPartyId', 'otherPartyName', 'otherPartyRole', 'bookingId', 'lastMessage', 'createdAt', 'updatedAt']) &&
+                       isValidConversation(incoming()) &&
+                       (
+                         incoming().otherPartyId == 'ADMIN' ||
+                         isAdmin() ||
+                         ('bookingId' in incoming() &&
+                          incoming().bookingId.size() > 0 &&
+                          exists(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+                          get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status in ['NURSE_ASSIGNED', 'IN_PROGRESS', 'COMPLETED'] &&
+                          ((get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.patientId == request.auth.uid &&
+                            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.assignedNurseId == incoming().otherPartyId) ||
+                           (get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.assignedNurseId == request.auth.uid &&
+                            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.patientId == incoming().otherPartyId)))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().initiatorId == existing().initiatorId &&
+                       incoming().otherPartyId == existing().otherPartyId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (request.auth.uid in existing().participantIds || (isAdmin() && 'ADMIN' in existing().participantIds)) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- 12. MESSAGES COLLECTION ---
+    match /messages/{messageId} {
+      allow get: if isSignedIn() &&
+                    isValidId(messageId) &&
+                    (request.auth.uid in existing().participantIds || (isAdmin() && 'ADMIN' in existing().participantIds));
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.participantIds || (isAdmin() && 'ADMIN' in resource.data.participantIds));
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().keys().hasAll(['conversationId', 'participantIds', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt']) &&
+                       incoming().keys().hasOnly(['conversationId', 'participantIds', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt']) &&
+                       isValidMessage(incoming()) &&
+                       exists(/databases/$(database)/documents/conversations/$(incoming().conversationId)) &&
+                       (request.auth.uid in get(/databases/$(database)/documents/conversations/$(incoming().conversationId)).data.participantIds ||
+                        (isAdmin() && 'ADMIN' in get(/databases/$(database)/documents/conversations/$(incoming().conversationId)).data.participantIds)) &&
+                       incoming().participantIds == get(/databases/$(database)/documents/conversations/$(incoming().conversationId)).data.participantIds;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

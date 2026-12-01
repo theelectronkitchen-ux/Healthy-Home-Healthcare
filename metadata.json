@@ -1,0 +1,6 @@
+{
+  "name": "Healthy Home Healthcare",
+  "description": "Home healthcare service booking, caregiver management, and UPI payment verification app for Healthy Home Healthcare in Ranchi, Jharkhand.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
